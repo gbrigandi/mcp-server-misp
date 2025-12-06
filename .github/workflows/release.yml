@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build Release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact_name: mcp-server-misp
+            asset_name: mcp-server-misp-linux-amd64
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact_name: mcp-server-misp
+            asset_name: mcp-server-misp-linux-amd64-http
+            features: http
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            artifact_name: mcp-server-misp
+            asset_name: mcp-server-misp-darwin-amd64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            artifact_name: mcp-server-misp
+            asset_name: mcp-server-misp-darwin-amd64-http
+            features: http
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact_name: mcp-server-misp
+            asset_name: mcp-server-misp-darwin-arm64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact_name: mcp-server-misp
+            asset_name: mcp-server-misp-darwin-arm64-http
+            features: http
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: |
+          if [ -n "${{ matrix.features }}" ]; then
+            cargo build --release --target ${{ matrix.target }} --features ${{ matrix.features }}
+          else
+            cargo build --release --target ${{ matrix.target }}
+          fi
+
+      - name: Package
+        run: |
+          cd target/${{ matrix.target }}/release
+          tar -czvf ../../../${{ matrix.asset_name }}.tar.gz ${{ matrix.artifact_name }}
+          cd ../../..
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}
+          path: ${{ matrix.asset_name }}.tar.gz
+
+  release:
+    name: Create Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: artifacts/**/*.tar.gz
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
